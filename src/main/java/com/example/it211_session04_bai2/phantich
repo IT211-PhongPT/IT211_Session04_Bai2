@@ -1,0 +1,109 @@
+========================================================
+PHẦN 1 – LÝ THUYẾT
+Tiêu đề: Gửi Đơn Hàng Mới: POST hay PUT?
+========================================================
+
+--------------------------------------------------------
+1. BẢNG SO SÁNH POST vs PUT
+--------------------------------------------------------
+
+TIÊU CHÍ 1: MỤC ĐÍCH
+  POST:
+    - Tạo mới một tài nguyên (resource) trên server
+    - Server quyết định định danh (ID) của tài nguyên mới
+    - Ví dụ: client gửi thông tin đơn hàng → server tạo ra
+      đơn hàng với orderId do server sinh ra
+
+  PUT:
+    - Thay thế toàn bộ một tài nguyên đã tồn tại
+    - Client biết trước định danh (ID) của tài nguyên cần ghi
+    - Ví dụ: client gửi PUT /api/v1/orders/ORD-001 →
+      ghi đè toàn bộ đơn hàng ORD-001 bằng dữ liệu mới
+
+TIÊU CHÍ 2: IDEMPOTENT (lặp lại kết quả)
+  POST – KHÔNG idempotent:
+    - Gọi POST /api/v1/orders 3 lần với cùng body
+      → tạo ra 3 đơn hàng khác nhau với 3 orderId khác nhau
+    - Mỗi lần gọi = một side effect mới trên server
+    - Đây là hành vi đúng và mong đợi khi tạo tài nguyên
+
+  PUT – CÓ idempotent:
+    - Gọi PUT /api/v1/orders/ORD-001 nhiều lần với cùng body
+      → kết quả cuối cùng trên server luôn giống nhau
+    - Lần 1 tạo/cập nhật ORD-001, lần 2 lần 3 vẫn cho
+      kết quả y hệt → không phát sinh thêm tài nguyên mới
+
+TIÊU CHÍ 3: KHI NÀO DÙNG
+  Dùng POST khi:
+    - Tạo tài nguyên mới, server tự sinh ID
+    - Submit form, gửi dữ liệu để xử lý
+    - Mỗi request nên tạo ra một bản ghi độc lập
+    - Không biết trước ID của tài nguyên sẽ tạo
+    Ví dụ: POST /api/v1/orders, POST /api/v1/users,
+            POST /api/v1/payments
+
+  Dùng PUT khi:
+    - Cập nhật toàn bộ tài nguyên đã biết ID
+    - Client kiểm soát hoàn toàn nội dung tài nguyên
+    - Muốn đảm bảo idempotency (retry an toàn)
+    - Thay thế hoàn toàn, không phải cập nhật một phần
+    Ví dụ: PUT /api/v1/orders/ORD-001 (cập nhật toàn bộ
+            đơn hàng ORD-001 đã tồn tại)
+
+  Dùng PATCH khi:
+    - Cập nhật một phần tài nguyên (chỉ vài field)
+    Ví dụ: PATCH /api/v1/orders/ORD-001 (chỉ đổi địa chỉ)
+
+--------------------------------------------------------
+2. AI ĐÚNG? → ĐỒNG NGHIỆP B ĐÚNG
+--------------------------------------------------------
+
+Đồng nghiệp B đúng: dùng POST /api/v1/orders
+
+Lý do cụ thể:
+
+  a) Server tự sinh orderId:
+     Yêu cầu bài ghi rõ "hệ thống tự sinh orderId". Điều
+     này là đặc trưng của POST — client không biết trước ID,
+     server tạo ra ID và trả về cho client.
+     Nếu dùng PUT, client phải cung cấp ID trong URL:
+     PUT /api/v1/orders/ORD-001 → client phải biết ORD-001
+     trước khi tạo → vô lý với luồng đặt hàng.
+
+  b) Hành động là TẠO MỚI, không phải GHI ĐÈ:
+     Khách hàng nhấn "Đặt hàng" → tạo ra đơn hàng chưa
+     từng tồn tại trước đó. Đây là ngữ nghĩa của POST.
+     PUT mang ngữ nghĩa "tôi biết tài nguyên này ở đâu,
+     tôi ghi đè lên nó" → không phù hợp.
+
+  c) Không idempotent là đúng trong trường hợp này:
+     Nếu khách hàng nhấn "Đặt hàng" 2 lần (nhầm tay),
+     hệ thống tạo ra 2 đơn hàng riêng biệt — đây là hành
+     vi đúng và có thể kiểm soát ở tầng business logic.
+     Không thể dùng PUT vì idempotency của PUT sẽ gây ra
+     chỉ 1 đơn hàng tồn tại dù gọi bao nhiêu lần.
+
+Đồng nghiệp A sai vì:
+  "Đưa dữ liệu lên server" KHÔNG phải tiêu chí chọn PUT.
+  Cả POST và PUT đều đưa dữ liệu lên server qua request body.
+  Tiêu chí đúng là: ai sinh ID và hành động là tạo mới hay
+  ghi đè? → tạo mới + server sinh ID = POST.
+
+--------------------------------------------------------
+3. TÓM TẮT QUYẾT ĐỊNH
+--------------------------------------------------------
+
+  Tình huống             | Method đúng
+  -----------------------|-------------
+  Tạo đơn hàng mới       | POST  ✓
+  Cập nhật toàn bộ đơn   | PUT
+  Cập nhật địa chỉ đơn   | PATCH
+  Lấy danh sách đơn      | GET
+  Hủy / xóa đơn          | DELETE
+
+  Rule nhớ nhanh:
+    POST  = "Tôi không biết ID, server hãy tạo cho tôi"
+    PUT   = "Tôi biết ID là X, hãy ghi đè toàn bộ resource X"
+    PATCH = "Tôi biết ID là X, chỉ cập nhật một vài field"
+
+========================================================
